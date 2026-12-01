@@ -2,6 +2,7 @@ import base64
 import uuid
 import os
 from datetime import timedelta, date, datetime
+from decimal import Decimal, InvalidOperation
 from django.conf import settings
 from django.utils import timezone
 from rest_framework.decorators import api_view
@@ -10,7 +11,7 @@ from rest_framework import status
 from django.core import signing
 from django.contrib.auth.hashers import check_password, make_password
 from django.db.models import Q
-from .models import Usuario, ObservacionTerreno, Fotografia, Empresa, Area, Ticket, HistorialTicket, Notificacion
+from .models import Usuario, ObservacionTerreno, Fotografia, Empresa, Area, Ticket, HistorialTicket, Notificacion, Contrato, OrdenCompra
 
 from django.db.models.deletion import ProtectedError
 import re
@@ -462,15 +463,12 @@ def convertir_observacion_a_ticket(request):
         )
 
     id_observacion = request.data.get('id_observacion')
+    id_contrato = request.data.get('id_contrato')
     id_empresa = request.data.get('id_empresa')
     id_area = request.data.get('id_area')
     prioridad = request.data.get('prioridad', 'Alta')
     descripcion_ticket = request.data.get('descripcion_ticket')
-
-    try:
-        dias_plazo = int(request.data.get('dias_plazo') or 5)
-    except (ValueError, TypeError):
-        dias_plazo = 5
+    dias_plazo_raw = request.data.get('dias_plazo')
 
     try:
         observacion = ObservacionTerreno.objects.select_related('id_empresa').get(id_observacion=id_observacion)
@@ -478,8 +476,19 @@ def convertir_observacion_a_ticket(request):
         if observacion.estado == 'Convertido':
             return Response({"error": "Esta observación ya fue convertida a ticket."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Prioridad: 1) empresa enviada en el request, 2) empresa elegida en terreno, 3) primera registrada
-        if id_empresa:
+        contrato = None
+        if id_contrato:
+            contrato = Contrato.objects.select_related('id_empresa').filter(id_contrato=id_contrato).first()
+            if not contrato:
+                return Response({"error": "El contrato seleccionado no existe."}, status=status.HTTP_404_NOT_FOUND)
+            if not contrato_esta_vigente(contrato):
+                return Response(
+                    {"error": "No se puede asociar un ticket a un contrato que no está vigente."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            # La empresa se hereda automáticamente desde el contrato
+            empresa = contrato.id_empresa
+        elif id_empresa:
             empresa = Empresa.objects.filter(id_empresa=id_empresa).first()
         elif observacion.id_empresa:
             empresa = observacion.id_empresa
@@ -494,6 +503,15 @@ def convertir_observacion_a_ticket(request):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        # Si el contrato define días de respuesta y no se forzó otro plazo, usar el del contrato
+        if dias_plazo_raw is not None and str(dias_plazo_raw).strip() != '':
+            try:
+                dias_plazo = int(dias_plazo_raw)
+            except (ValueError, TypeError):
+                dias_plazo = contrato.dias_respuesta_ticket if contrato else 5
+        else:
+            dias_plazo = contrato.dias_respuesta_ticket if contrato else 5
+
         supervisor = (
             Usuario.objects.filter(id_empresa=empresa, rol__iexact='Supervisor de Empresa Externa').first()
             or Usuario.objects.filter(id_empresa=empresa).first()
@@ -505,6 +523,7 @@ def convertir_observacion_a_ticket(request):
         ticket = Ticket.objects.create(
             id_observacion=observacion,
             id_empresa=empresa,
+            id_contrato=contrato,
             id_area=area,
             supervisor_ticket=supervisor,
             creador_ticket=creador,
@@ -517,11 +536,12 @@ def convertir_observacion_a_ticket(request):
             fecha_expiracion_consulta=timezone.now() + timedelta(days=3)
         )
 
+        detalle_contrato = f" bajo el contrato '{contrato.nombre_contrato}'" if contrato else ""
         HistorialTicket.objects.create(
             id_ticket=ticket,
             id_usuario=creador,
             tipo_accion="Creación de Ticket",
-            comentarios=f"Ticket generado formalmente a partir de la observación ID {observacion.id_observacion}."
+            comentarios=f"Ticket generado formalmente a partir de la observación ID {observacion.id_observacion}{detalle_contrato}."
         )
 
         observacion.estado = 'Convertido'
@@ -530,7 +550,7 @@ def convertir_observacion_a_ticket(request):
         actor_nombre = f"{creador.nombre} {creador.apellido}".strip()
         crear_notificaciones(
             tipo="ticket_creado",
-            mensaje=f"{actor_nombre} generó el ticket #{ticket.cod_consulta_externa} asignado a {empresa.razon_social}.",
+            mensaje=f"{actor_nombre} generó el ticket #{ticket.cod_consulta_externa} asignado a {empresa.razon_social}{detalle_contrato}.",
             actor=creador,
             ticket=ticket,
             observacion=observacion,
@@ -542,6 +562,9 @@ def convertir_observacion_a_ticket(request):
             "mensaje": "Ticket generado exitosamente",
             "cod_consulta_externa": ticket.cod_consulta_externa,
             "id_ticket": ticket.id_ticket,
+            "id_contrato": contrato.id_contrato if contrato else None,
+            "nombre_contrato": contrato.nombre_contrato if contrato else None,
+            "dias_plazo": dias_plazo,
             "fecha_vencimiento": ticket.fecha_vencimiento.strftime('%Y-%m-%d'),
             "empresa_nombre": empresa.razon_social
         }, status=status.HTTP_201_CREATED)
@@ -566,7 +589,7 @@ def bandeja_supervisor(request):
         if rol_lower in ROLES_MUNICIPALES:
             tickets = (
                 Ticket.objects
-                .select_related('id_empresa', 'id_area', 'id_observacion')
+                .select_related('id_empresa', 'id_area', 'id_observacion' , 'id_contrato')
                 .all()
                 .order_by('-fecha_creacion', '-id_ticket')
             )
@@ -576,7 +599,7 @@ def bandeja_supervisor(request):
                 return Response([], status=status.HTTP_200_OK)
             tickets = (
                 Ticket.objects
-                .select_related('id_empresa', 'id_area', 'id_observacion')
+                .select_related('id_empresa', 'id_area', 'id_observacion' , 'id_contrato')
                 .filter(id_empresa=usuario.id_empresa)
                 .order_by('-fecha_creacion', '-id_ticket')
             )
@@ -605,6 +628,9 @@ def bandeja_supervisor(request):
                 "ubicacion_observacion": ubicacion_obs,
                 "latitud": lat_obs,
                 "longitud": lng_obs,
+                "id_contrato": tk.id_contrato.id_contrato if tk.id_contrato else None,
+                "nombre_contrato": tk.id_contrato.nombre_contrato if tk.id_contrato else None,
+                "id_licitacion": tk.id_contrato.id_licitacion if tk.id_contrato else None,
             })
 
         return Response(data, status=status.HTTP_200_OK)
@@ -812,7 +838,7 @@ def detalle_ticket_view(request, id_ticket):
         return Response({"error": "No tienes permisos para consultar este ticket."}, status=status.HTTP_403_FORBIDDEN)
 
     try:
-        tk = Ticket.objects.select_related('id_empresa', 'id_area', 'id_observacion').get(id_ticket=id_ticket)
+        tk = Ticket.objects.select_related('id_empresa', 'id_area', 'id_observacion' , 'id_contrato').get(id_ticket=id_ticket)
 
         # Aislamiento estricto para roles de empresa externa
         if rol_lower in ROLES_EMPRESA_EXTERNA:
@@ -891,7 +917,10 @@ def detalle_ticket_view(request, id_ticket):
             "fotografias": [foto_original] if foto_original else [],
             "evidencia": evidencia_data,
             "ubicacion_observacion": tk.id_observacion.ubicacion_observacion if tk.id_observacion else "Sin dirección registrada",
-            "historial": serializar_historial_ticket(tk, publico=False, orden='asc')
+            "historial": serializar_historial_ticket(tk, publico=False, orden='asc'),
+            "id_contrato": tk.id_contrato.id_contrato if tk.id_contrato else None,
+            "nombre_contrato": tk.id_contrato.nombre_contrato if tk.id_contrato else None,
+            "id_licitacion": tk.id_contrato.id_licitacion if tk.id_contrato else None,
         }
 
         return Response(data, status=status.HTTP_200_OK)
@@ -1257,6 +1286,99 @@ def serializar_usuario(u):
         "id_empresa": u.id_empresa.id_empresa if u.id_empresa else None,
         "empresa_nombre": nombre_empresa,
         "razon_social": nombre_empresa,
+    }
+
+# --- HELPERS DE CONTRATOS Y ÓRDENES DE COMPRA ---
+
+def parsear_decimal_opcional(valor):
+    if valor is None or str(valor).strip() == '':
+        return None
+    try:
+        return Decimal(str(valor).replace(',', '.').strip())
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def parsear_fecha_opcional(valor):
+    if valor is None or str(valor).strip() == '':
+        return None
+    if isinstance(valor, date):
+        return valor
+    try:
+        return datetime.strptime(str(valor).strip()[:10], '%Y-%m-%d').date()
+    except ValueError:
+        return None
+
+
+def contrato_esta_vigente(contrato, fecha_base=None):
+    hoy = fecha_base or date.today()
+    if not contrato.fecha_inicio or not contrato.fecha_termino:
+        return False
+    return contrato.fecha_inicio <= hoy <= contrato.fecha_termino
+
+
+def guardar_ordenes_compra(contrato, ordenes_raw, reemplazar=False):
+    """
+    Soporta tanto lista estructurada [{"codigo", "monto", "fecha"}]
+    como texto separado por comas/saltos de línea (compatibilidad con textarea actual).
+    """
+    if reemplazar:
+        OrdenCompra.objects.filter(id_contrato=contrato).delete()
+
+    if not ordenes_raw:
+        return
+
+    lote = []
+    if isinstance(ordenes_raw, list):
+        for item in ordenes_raw:
+            if isinstance(item, dict):
+                codigo = str(item.get('codigo') or '').strip()
+                if not codigo:
+                    continue
+                lote.append(OrdenCompra(
+                    id_contrato=contrato,
+                    codigo=codigo,
+                    monto=parsear_decimal_opcional(item.get('monto')),
+                    fecha=parsear_fecha_opcional(item.get('fecha')),
+                ))
+            elif isinstance(item, str) and item.strip():
+                lote.append(OrdenCompra(id_contrato=contrato, codigo=item.strip()))
+    elif isinstance(ordenes_raw, str):
+        codigos = [c.strip() for c in re.split(r'[,;\n]+', ordenes_raw) if c.strip()]
+        for codigo in codigos:
+            lote.append(OrdenCompra(id_contrato=contrato, codigo=codigo))
+
+    if lote:
+        OrdenCompra.objects.bulk_create(lote)
+
+
+def serializar_contrato(c):
+    emp = c.id_empresa
+    ordenes = [
+        {
+            "id_orden_compra": oc.id_orden_compra,
+            "codigo": oc.codigo,
+            "monto": float(oc.monto) if oc.monto is not None else None,
+            "fecha": oc.fecha.strftime('%Y-%m-%d') if oc.fecha else None,
+        }
+        for oc in c.ordenes_compra.all().order_by('id_orden_compra')
+    ]
+
+    return {
+        "id_contrato": c.id_contrato,
+        "id_empresa": emp.id_empresa if emp else None,
+        "empresa_nombre": emp.razon_social if emp else None,
+        "razon_social": emp.razon_social if emp else None,
+        "rut_empresa": emp.rut_empresa if emp else None,
+        "nombre_contrato": c.nombre_contrato,
+        "id_licitacion": c.id_licitacion,
+        "vigencia_contrato": c.vigencia_contrato,
+        "fecha_inicio": c.fecha_inicio.strftime('%Y-%m-%d') if c.fecha_inicio else None,
+        "fecha_termino": c.fecha_termino.strftime('%Y-%m-%d') if c.fecha_termino else None,
+        "vigente": contrato_esta_vigente(c),
+        "monto_contrato_actualizado": float(c.monto_contrato_actualizado) if c.monto_contrato_actualizado is not None else None,
+        "dias_respuesta_ticket": c.dias_respuesta_ticket,
+        "ordenes_compra": ordenes,
     }
 
 
@@ -1773,3 +1895,234 @@ def detalle_editar_usuario(request, id_usuario):
         return Response({"error": "La empresa especificada no existe."}, status=status.HTTP_404_NOT_FOUND)
     except Exception as e:
         return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+
+# --- CONTRATOS ---
+
+@api_view(['POST'])
+def crear_contrato(request):
+    creador, error_resp = obtener_usuario_autenticado(request)
+    if error_resp:
+        return error_resp
+
+    if creador.rol.lower() not in ROLES_ADMIN:
+        return Response(
+            {"error": "Solo un Administrador puede registrar contratos."},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    id_empresa = request.data.get('id_empresa')
+    nombre_contrato = str(request.data.get('nombre_contrato') or '').strip()
+    fecha_inicio = parsear_fecha_opcional(request.data.get('fecha_inicio'))
+    fecha_termino = parsear_fecha_opcional(request.data.get('fecha_termino'))
+
+    if not all([id_empresa, nombre_contrato, fecha_inicio, fecha_termino]):
+        return Response(
+            {"error": "Los campos id_empresa, nombre_contrato, fecha_inicio y fecha_termino son obligatorios."},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    if fecha_termino < fecha_inicio:
+        return Response(
+            {"error": "La fecha de término no puede ser anterior a la fecha de inicio."},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    try:
+        dias_respuesta = int(request.data.get('dias_respuesta_ticket') or 5)
+        if dias_respuesta < 1:
+            dias_respuesta = 5
+    except (ValueError, TypeError):
+        dias_respuesta = 5
+
+    try:
+        empresa = Empresa.objects.get(id_empresa=id_empresa)
+
+        contrato = Contrato.objects.create(
+            id_empresa=empresa,
+            nombre_contrato=nombre_contrato,
+            id_licitacion=request.data.get('id_licitacion') or None,
+            vigencia_contrato=request.data.get('vigencia_contrato') or None,
+            fecha_inicio=fecha_inicio,
+            fecha_termino=fecha_termino,
+            monto_contrato_actualizado=parsear_decimal_opcional(request.data.get('monto_contrato_actualizado')),
+            dias_respuesta_ticket=dias_respuesta,
+        )
+
+        guardar_ordenes_compra(contrato, request.data.get('ordenes_compra'), reemplazar=False)
+
+        contrato = Contrato.objects.select_related('id_empresa').prefetch_related('ordenes_compra').get(
+            id_contrato=contrato.id_contrato
+        )
+
+        return Response({
+            "mensaje": "Contrato registrado exitosamente.",
+            "contrato": serializar_contrato(contrato)
+        }, status=status.HTTP_201_CREATED)
+
+    except Empresa.DoesNotExist:
+        return Response({"error": "La empresa especificada no existe."}, status=status.HTTP_404_NOT_FOUND)
+    except Exception as e:
+        return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@api_view(['GET'])
+def listar_contratos(request):
+    usuario, error_resp = obtener_usuario_autenticado(request)
+    if error_resp:
+        return error_resp
+
+    try:
+        contratos = (
+            Contrato.objects
+            .select_related('id_empresa')
+            .prefetch_related('ordenes_compra')
+            .all()
+            .order_by('-fecha_inicio', '-id_contrato')
+        )
+
+        # Aislamiento para usuarios de empresa externa
+        if usuario.rol.lower() in ROLES_EMPRESA_EXTERNA:
+            if not usuario.id_empresa:
+                return Response([], status=status.HTTP_200_OK)
+            contratos = contratos.filter(id_empresa=usuario.id_empresa)
+        else:
+            id_empresa_filtro = request.query_params.get('id_empresa')
+            if id_empresa_filtro:
+                contratos = contratos.filter(id_empresa_id=id_empresa_filtro)
+
+        solo_vigentes = request.query_params.get('vigentes', '').lower() in ['true', '1', 'si']
+        if solo_vigentes:
+            hoy = date.today()
+            contratos = contratos.filter(fecha_inicio__lte=hoy, fecha_termino__gte=hoy)
+
+        data = [serializar_contrato(c) for c in contratos]
+        return Response(data, status=status.HTTP_200_OK)
+
+    except Exception as e:
+        return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
+def detalle_editar_contrato(request, id_contrato):
+    usuario, error_resp = obtener_usuario_autenticado(request)
+    if error_resp:
+        return error_resp
+
+    try:
+        contrato = (
+            Contrato.objects
+            .select_related('id_empresa')
+            .prefetch_related('ordenes_compra')
+            .get(id_contrato=id_contrato)
+        )
+    except Contrato.DoesNotExist:
+        return Response({"error": "Contrato no encontrado."}, status=status.HTTP_404_NOT_FOUND)
+
+    if request.method == 'GET':
+        if usuario.rol.lower() in ROLES_EMPRESA_EXTERNA:
+            if not usuario.id_empresa or contrato.id_empresa_id != usuario.id_empresa_id:
+                return Response(
+                    {"error": "No tienes permisos para consultar contratos de otra empresa."},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+        return Response(serializar_contrato(contrato), status=status.HTTP_200_OK)
+
+    # PUT, PATCH o DELETE: exclusivo para Administrador
+    if usuario.rol.lower() not in ROLES_ADMIN:
+        return Response(
+            {"error": "Solo un Administrador puede modificar o eliminar contratos."},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    if request.method == 'DELETE':
+        try:
+            id_eliminado = contrato.id_contrato
+            contrato.delete()
+            return Response(
+                {"mensaje": "Contrato eliminado exitosamente.", "id_contrato": id_eliminado},
+                status=status.HTTP_200_OK
+            )
+        except ProtectedError:
+            return Response(
+                {"error": "No se puede eliminar el contrato porque tiene tickets asociados."},
+                status=status.HTTP_409_CONFLICT
+            )
+        except Exception as e:
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    # PUT o PATCH
+    try:
+        if 'id_empresa' in request.data and request.data.get('id_empresa'):
+            contrato.id_empresa = Empresa.objects.get(id_empresa=request.data.get('id_empresa'))
+
+        if 'nombre_contrato' in request.data:
+            nombre = str(request.data.get('nombre_contrato') or '').strip()
+            if not nombre:
+                return Response({"error": "El nombre del contrato no puede quedar vacío."}, status=status.HTTP_400_BAD_REQUEST)
+            contrato.nombre_contrato = nombre
+
+        if 'id_licitacion' in request.data:
+            contrato.id_licitacion = request.data.get('id_licitacion') or None
+
+        if 'vigencia_contrato' in request.data:
+            contrato.vigencia_contrato = request.data.get('vigencia_contrato') or None
+
+        if 'fecha_inicio' in request.data:
+            fi = parsear_fecha_opcional(request.data.get('fecha_inicio'))
+            if not fi:
+                return Response({"error": "Formato inválido en fecha_inicio (YYYY-MM-DD)."}, status=status.HTTP_400_BAD_REQUEST)
+            contrato.fecha_inicio = fi
+
+        if 'fecha_termino' in request.data:
+            ft = parsear_fecha_opcional(request.data.get('fecha_termino'))
+            if not ft:
+                return Response({"error": "Formato inválido en fecha_termino (YYYY-MM-DD)."}, status=status.HTTP_400_BAD_REQUEST)
+            contrato.fecha_termino = ft
+
+        if contrato.fecha_termino < contrato.fecha_inicio:
+            return Response(
+                {"error": "La fecha de término no puede ser anterior a la fecha de inicio."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if 'monto_contrato_actualizado' in request.data:
+            contrato.monto_contrato_actualizado = parsear_decimal_opcional(
+                request.data.get('monto_contrato_actualizado')
+            )
+
+        if 'dias_respuesta_ticket' in request.data:
+            try:
+                dias = int(request.data.get('dias_respuesta_ticket'))
+                if dias < 1:
+                    raise ValueError()
+                contrato.dias_respuesta_ticket = dias
+            except (ValueError, TypeError):
+                return Response(
+                    {"error": "dias_respuesta_ticket debe ser un número entero mayor a 0."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        contrato.save()
+
+        if 'ordenes_compra' in request.data:
+            guardar_ordenes_compra(contrato, request.data.get('ordenes_compra'), reemplazar=True)
+
+        contrato = (
+            Contrato.objects
+            .select_related('id_empresa')
+            .prefetch_related('ordenes_compra')
+            .get(id_contrato=contrato.id_contrato)
+        )
+
+        return Response({
+            "mensaje": "Contrato actualizado exitosamente.",
+            "contrato": serializar_contrato(contrato)
+        }, status=status.HTTP_200_OK)
+
+    except Empresa.DoesNotExist:
+        return Response({"error": "La empresa especificada no existe."}, status=status.HTTP_404_NOT_FOUND)
+    except Exception as e:
+        return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+

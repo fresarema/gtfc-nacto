@@ -25,4 +25,7 @@ urlpatterns = [
     path('notificaciones/', views.listar_notificaciones, name='listar_notificaciones'),
     path('notificaciones/leer-todas/', views.marcar_todas_notificaciones_leidas, name='marcar_todas_notificaciones_leidas'),
     path('notificaciones/<int:id_notificacion>/leer/', views.marcar_notificacion_leida, name='marcar_notificacion_leida'),
+    path('contratos/', views.listar_contratos, name='listar_contratos'),
+    path('contratos/crear/', views.crear_contrato, name='crear_contrato'),
+    path('contratos/<int:id_contrato>/', views.detalle_editar_contrato, name='detalle_editar_contrato'),
 ]

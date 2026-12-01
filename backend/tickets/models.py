@@ -16,6 +16,47 @@ class Empresa(models.Model):
     class Meta:
         db_table = 'empresa'
 
+class Contrato(models.Model):
+    id_contrato = models.AutoField(primary_key=True)
+    id_empresa = models.ForeignKey(
+        Empresa,
+        on_delete=models.RESTRICT,
+        related_name='contratos',
+        db_column='id_empresa'
+    )
+    nombre_contrato = models.CharField(max_length=255)
+    id_licitacion = models.CharField(max_length=100, null=True, blank=True)
+    vigencia_contrato = models.CharField(max_length=100, null=True, blank=True)
+    fecha_inicio = models.DateField()
+    fecha_termino = models.DateField()
+    monto_contrato_actualizado = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        null=True,
+        blank=True
+    )
+    dias_respuesta_ticket = models.IntegerField(default=5)
+
+    class Meta:
+        db_table = 'contrato'
+
+
+class OrdenCompra(models.Model):
+    id_orden_compra = models.AutoField(primary_key=True)
+    id_contrato = models.ForeignKey(
+        Contrato,
+        on_delete=models.CASCADE,
+        related_name='ordenes_compra',
+        db_column='id_contrato'
+    )
+    codigo = models.CharField(max_length=100)
+    monto = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    fecha = models.DateField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'orden_compra'
+
+
 class Area(models.Model):
     id_area = models.AutoField(primary_key=True)
     nombre_area = models.CharField(max_length=100)
@@ -61,6 +102,14 @@ class Ticket(models.Model):
     id_ticket = models.AutoField(primary_key=True)
     id_observacion = models.ForeignKey(ObservacionTerreno, on_delete=models.RESTRICT, db_column='id_observacion')
     id_empresa = models.ForeignKey(Empresa, on_delete=models.RESTRICT, db_column='id_empresa')
+    id_contrato = models.ForeignKey(
+        Contrato,
+        on_delete=models.RESTRICT,
+        null=True,
+        blank=True,
+        related_name='tickets',
+        db_column='id_contrato'
+    )
     id_area = models.ForeignKey(Area, on_delete=models.RESTRICT, db_column='id_area')
     
     # Relaciones con Usuario requieren related_name cuando hay más de un ForeignKey a la misma tabla
