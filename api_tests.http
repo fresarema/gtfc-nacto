@@ -89,3 +89,43 @@ Authorization: Bearer eyJpZF91c3VhcmlvIjoxfQ:1xW3Rt:bG2ElkJVT1tjdeKSNd_QfBVlyVwo
 
 ### Consultar enlace público SIN token
 GET http://localhost:8000/api/tickets/consulta/TK-2026-ADA8/
+
+
+### Ver campana
+GET http://localhost:8000/api/notificaciones/
+Authorization: Bearer eyJpZF91c3VhcmlvIjoxfQ:1xW3Rt:bG2ElkJVT1tjdeKSNd_QfBVlyVwo-z3QyNNBdQqxU0M
+
+
+### 1. Crear contrato con múltiples órdenes de compra (Admin)
+POST http://localhost:8000/api/contratos/crear/
+Authorization: Bearer eyJpZF91c3VhcmlvIjoxfQ:1xW3Rt:bG2ElkJVT1tjdeKSNd_QfBVlyVwo-z3QyNNBdQqxU0M
+Content-Type: application/json
+
+{
+  "id_empresa": 1,
+  "nombre_contrato": "Mantención Áreas Verdes Zona Norte",
+  "id_licitacion": "2345-12-LE26",
+  "vigencia_contrato": "24 Meses",
+  "fecha_inicio": "2026-01-01",
+  "fecha_termino": "2027-12-31",
+  "monto_contrato_actualizado": 45000000,
+  "dias_respuesta_ticket": 3,
+  "ordenes_compra": [
+    { "codigo": "OC-10023", "monto": 15000000, "fecha": "2026-02-01" },
+    { "codigo": "OC-10045", "monto": 30000000, "fecha": "2026-06-01" }
+  ]
+}
+
+### 2. Listar solo contratos vigentes (para el selector al crear ticket)
+GET http://localhost:8000/api/contratos/?vigentes=true
+Authorization: Bearer eyJpZF91c3VhcmlvIjoxfQ:1xW3Rt:bG2ElkJVT1tjdeKSNd_QfBVlyVwo-z3QyNNBdQqxU0M
+
+### 3. Editar monto por IPC de un contrato (Admin)
+PATCH http://localhost:8000/api/contratos/1/
+Authorization: Bearer eyJpZF91c3VhcmlvIjoxfQ:1xW3Rt:bG2ElkJVT1tjdeKSNd_QfBVlyVwo-z3QyNNBdQqxU0M
+Content-Type: application/json
+
+{
+  "monto_contrato_actualizado": 47250000,
+  "dias_respuesta_ticket": 4
+}
