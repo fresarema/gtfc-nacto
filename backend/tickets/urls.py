@@ -29,4 +29,6 @@ urlpatterns = [
     path('contratos/crear/', views.crear_contrato, name='crear_contrato'),
     path('contratos/<int:id_contrato>/', views.detalle_editar_contrato, name='detalle_editar_contrato'),
     path('observaciones/<int:id_observacion>/rechazar/', views.rechazar_observacion_view, name='rechazar_observacion'),
+    path('reportes/resumen/', views.resumen_reportes_view, name='resumen_reportes'),
+    path('reportes/exportar-excel/', views.exportar_reporte_excel_view, name='exportar_reporte_excel'),
 ]

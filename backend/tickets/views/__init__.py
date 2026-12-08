@@ -37,3 +37,7 @@ from .notificaciones import (
     marcar_notificacion_leida,
     marcar_todas_notificaciones_leidas,
 )
+from .reportes import (
+    resumen_reportes_view,
+    exportar_reporte_excel_view,
+)
