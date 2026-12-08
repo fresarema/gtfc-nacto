@@ -16,7 +16,7 @@ import TicketsActivosPage from './pages/Tickets/TicketsActivosPage';
 import FiscalizadorHome from './pages/FiscalizadorHome/FiscalizadorHome';
 import FiscalizadorObservacionesPage from './pages/FiscalizadorObservacionesPage/FiscalizadorObservacionesPage';
 import CrearContratoPage from './pages/CrearContrato/CrearContratoPage';
-
+import ConsultaExternaTicketPage from './pages/ConsultaExternaTicketPage/ConsultaExternaTicketPage';
 
 function NonFiscalizadorRoute() {
   const userDataString = localStorage.getItem('user_data');
@@ -79,15 +79,15 @@ export default function App() {
             <Route path="/" element={<Navigate to="/login" replace />} />
             <Route path="/login" element={<LoginPage />} />
 
+            {/* Ruta pública de consulta externa temporal (sin autenticación) */}
+            <Route path="/consulta-externa/:codigo" element={<ConsultaExternaTicketPage />} />
+
             {/* Rutas Protegidas por Autenticación */}
             <Route element={<ProtectedRoute />}>
-
               {/* Portal y Vistas del Fiscalizador */}
-              
               <Route path="/fiscalizador" element={<FiscalizadorHome />} />
               <Route path="/fiscalizador/observaciones" element={<FiscalizadorObservacionesPage />} />
               <Route path="/observaciones/nueva" element={<CreateObservationPage />} />
-              
 
               {/* Vistas bloqueadas para el Fiscalizador (Dashboard y gestión general) */}
               <Route element={<NonFiscalizadorRoute />}>

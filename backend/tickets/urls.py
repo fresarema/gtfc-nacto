@@ -28,4 +28,5 @@ urlpatterns = [
     path('contratos/', views.listar_contratos, name='listar_contratos'),
     path('contratos/crear/', views.crear_contrato, name='crear_contrato'),
     path('contratos/<int:id_contrato>/', views.detalle_editar_contrato, name='detalle_editar_contrato'),
+    path('observaciones/<int:id_observacion>/rechazar/', views.rechazar_observacion_view, name='rechazar_observacion'),
 ]

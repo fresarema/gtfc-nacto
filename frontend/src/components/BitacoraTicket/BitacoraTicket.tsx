@@ -32,13 +32,18 @@ export default function BitacoraTicket({
     eventos.forEach((ev) => {
       if (ev.tipo_accion) setTipos.add(ev.tipo_accion);
     });
-    return Array.from(setTipos);
+    return Array.from(setTipos).sort((a, b) => a.localeCompare(b, 'es'));
   }, [eventos]);
 
+  const tipoActivo = useMemo(() => {
+    if (filtroTipo === 'todos') return 'todos';
+    return tiposAccion.includes(filtroTipo) ? filtroTipo : 'todos';
+  }, [filtroTipo, tiposAccion]);
+
   const eventosFiltrados = useMemo(() => {
-    if (filtroTipo === 'todos') return eventos;
-    return eventos.filter((ev) => ev.tipo_accion === filtroTipo);
-  }, [eventos, filtroTipo]);
+    if (tipoActivo === 'todos') return eventos;
+    return eventos.filter((ev) => ev.tipo_accion === tipoActivo);
+  }, [eventos, tipoActivo]);
 
   return (
     <section className="bitacora-section" aria-label="Bitácora histórica del ticket">
@@ -49,7 +54,7 @@ export default function BitacoraTicket({
           </label>
           <select
             id="filtro-tipo-accion"
-            value={filtroTipo}
+            value={tipoActivo}
             onChange={(e) => setFiltroTipo(e.target.value)}
             className="bitacora-select"
             disabled={cargando}
@@ -68,8 +73,9 @@ export default function BitacoraTicket({
           onClick={() => onCambiarOrden(orden === 'asc' ? 'desc' : 'asc')}
           className="bitacora-sort-btn"
           disabled={cargando}
+          title="Cambiar orden cronológico"
         >
-          Orden: {orden === 'asc' ? 'Más antiguos primero ▲' : 'Más recientes primero ▼'}
+          {orden === 'asc' ? 'Antiguos ▲' : 'Recientes ▼'}
         </button>
       </div>
 
@@ -98,7 +104,7 @@ export default function BitacoraTicket({
                 <p className="bitacora-comentario">{evento.comentarios}</p>
 
                 <div className="bitacora-meta">
-                  <span>
+                  <span className="bitacora-responsable">
                     <strong>Responsable:</strong> {evento.usuario_nombre || 'Sistema'}
                   </span>
                   <span className="bitacora-rol">{evento.usuario_rol}</span>

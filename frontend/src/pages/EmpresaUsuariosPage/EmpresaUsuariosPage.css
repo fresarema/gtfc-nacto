@@ -1,0 +1,221 @@
+.empresa-usuarios-bg {
+  background-size: cover;
+  background-position: center;
+  min-height: 100vh;
+}
+
+.empresa-usuarios-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.empresa-usuarios-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.empresa-usuarios-header h2 {
+  margin: 0 0 0.25rem 0;
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.empresa-usuarios-header p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #64748b;
+}
+
+.empresa-usuarios-count-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 0.85rem;
+  border-radius: 9999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background-color: #f0f9ff;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.empresa-usuarios-filter-bar {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.6rem;
+  padding: 1rem;
+}
+
+.empresa-usuarios-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 190px;
+}
+
+.empresa-usuarios-filter-field--grow {
+  flex: 1 1 240px;
+}
+
+.empresa-usuarios-filter-field label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #475569;
+}
+
+.empresa-usuarios-filter-field input,
+.empresa-usuarios-filter-field select {
+  width: 100%;
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 0.8rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  color: #0f172a;
+  background-color: #ffffff;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.empresa-usuarios-filter-field input:focus,
+.empresa-usuarios-filter-field select:focus {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.1);
+}
+
+.empresa-usuarios-btn-clear {
+  background-color: #ffffff;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  height: 38px;
+  padding: 0 1rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.empresa-usuarios-btn-clear:hover:not(:disabled) {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.empresa-usuarios-error-banner {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  padding: 0.85rem 1rem;
+  border-radius: 0.5rem;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.empresa-usuarios-empty-state {
+  text-align: center;
+  padding: 2.75rem 1.5rem;
+  color: #64748b;
+  font-size: 0.9rem;
+  font-weight: 600;
+  background-color: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 0.6rem;
+}
+
+.empresa-usuarios-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+}
+
+.empresa-usuarios-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.empresa-usuarios-data-table th {
+  background-color: #f8fafc;
+  color: #475569;
+  padding: 0.9rem 1.15rem;
+  font-weight: 700;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.empresa-usuarios-data-table td {
+  padding: 0.9rem 1.15rem;
+  border-bottom: 1px solid #f1f5f9;
+  color: #334155;
+}
+
+.empresa-usuarios-data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.empresa-usuarios-data-table tbody tr:hover td {
+  background-color: #f8fafc;
+}
+
+.empresa-usuarios-cell-strong {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.empresa-usuarios-self-tag {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background-color: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.empresa-usuarios-role-pill {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background-color: #f0f9ff;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+@media (max-width: 768px) {
+  .empresa-usuarios-card {
+    padding: 1rem;
+  }
+
+  .empresa-usuarios-filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .empresa-usuarios-btn-clear {
+    width: 100%;
+  }
+}

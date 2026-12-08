@@ -178,3 +178,73 @@ def mis_observaciones_fiscalizador_view(request):
 
     except Exception as e:
         return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+@api_view(['POST'])
+def rechazar_observacion_view(request, id_observacion):
+    usuario, error_resp = obtener_usuario_autenticado(request)
+    if error_resp:
+        return error_resp
+
+    if usuario.rol.lower() not in ROLES_MUNICIPALES:
+        return Response(
+            {"error": "No tienes permisos para rechazar observaciones de terreno."},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    motivo = str(request.data.get('motivo_rechazo') or request.data.get('motivo') or '').strip()
+    if not motivo:
+        return Response(
+            {"error": "Debes indicar el motivo del rechazo."},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    try:
+        observacion = ObservacionTerreno.objects.select_related('id_empresa').get(
+            id_observacion=id_observacion
+        )
+
+        if observacion.estado and observacion.estado.lower() == 'convertido':
+            return Response(
+                {"error": "No se puede rechazar una observación que ya fue convertida a ticket."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if observacion.estado and observacion.estado.lower() == 'rechazado':
+            return Response(
+                {"error": "Esta observación ya se encuentra rechazada."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        observacion.estado = 'Rechazado'
+        observacion.save(update_fields=['estado'])
+
+        actor_nombre = f"{usuario.nombre} {usuario.apellido}".strip()
+        crear_notificaciones(
+            tipo="observacion_rechazada",
+            mensaje=(
+                f"{actor_nombre} rechazó la observación en terreno "
+                f"#{observacion.id_observacion}. Motivo: {motivo}"
+            ),
+            actor=usuario,
+            observacion=observacion,
+            notificar_municipales=True,
+            empresa_supervisores=None,
+        )
+
+        return Response(
+            {
+                "mensaje": "Observación rechazada exitosamente.",
+                "id_observacion": observacion.id_observacion,
+                "estado": observacion.estado,
+                "motivo_rechazo": motivo,
+            },
+            status=status.HTTP_200_OK
+        )
+
+    except ObservacionTerreno.DoesNotExist:
+        return Response(
+            {"error": "La observación indicada no existe."},
+            status=status.HTTP_404_NOT_FOUND
+        )
+    except Exception as e:
+        return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

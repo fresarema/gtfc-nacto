@@ -5,6 +5,7 @@ from .auth import (
 from .observaciones import (
     observaciones_view,
     mis_observaciones_fiscalizador_view,
+    rechazar_observacion_view,
 )
 from .tickets import (
     convertir_observacion_a_ticket,

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import './FiscalizadorObservacionesPage.css';
+import fondo from '../../assets/whiteBG.png';
 
 interface EmpresaInfo {
   id_empresa?: number;
@@ -138,7 +139,10 @@ export default function FiscalizadorObservacionesPage() {
   };
 
   return (
-    <div className="fiscalizador-obs-layout">
+    <div
+      className="fiscalizador-obs-layout"
+      style={{ backgroundImage: `url(${fondo})` }}
+    >
       <div className="fiscalizador-obs-container">
 
         <header className="fiscalizador-obs-header">

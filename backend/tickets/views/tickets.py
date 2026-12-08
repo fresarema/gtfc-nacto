@@ -626,7 +626,7 @@ def alertas_tickets_por_vencer(request):
 
 @api_view(['POST'])
 def generar_enlace_externo_ticket(request, id_ticket):
-    """Activa o renueva por 3 días la vigencia del enlace público de solo lectura de un ticket."""
+    """Habilita el enlace público de solo lectura de un ticket por un tiempo establecido."""
     usuario, error_resp = obtener_usuario_autenticado(request)
     if error_resp:
         return error_resp
@@ -637,10 +637,38 @@ def generar_enlace_externo_ticket(request, id_ticket):
             status=status.HTTP_403_FORBIDDEN
         )
 
+    horas_raw = request.data.get('horas')
+    dias_raw = request.data.get('dias')
+
+    try:
+        if horas_raw is not None and str(horas_raw).strip() != '':
+            horas = int(horas_raw)
+            if horas < 1 or horas > 720:
+                return Response(
+                    {"error": "La vigencia en horas debe estar entre 1 y 720."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            delta = timedelta(hours=horas)
+            etiqueta_vigencia = f"{horas} hora(s)"
+        else:
+            dias = int(dias_raw) if (dias_raw is not None and str(dias_raw).strip() != '') else 3
+            if dias < 1 or dias > 30:
+                return Response(
+                    {"error": "La vigencia en días debe estar entre 1 y 30."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            delta = timedelta(days=dias)
+            etiqueta_vigencia = f"{dias} día(s)"
+    except (ValueError, TypeError):
+        return Response(
+            {"error": "El tiempo de vigencia debe ser un número entero válido."},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
     try:
         ticket = Ticket.objects.get(id_ticket=id_ticket)
 
-        nueva_expiracion = timezone.now() + timedelta(days=3)
+        nueva_expiracion = timezone.now() + delta
         ticket.fecha_expiracion_consulta = nueva_expiracion
         ticket.save(update_fields=['fecha_expiracion_consulta'])
 
@@ -650,13 +678,19 @@ def generar_enlace_externo_ticket(request, id_ticket):
             id_ticket=ticket,
             id_usuario=usuario,
             tipo_accion="Enlace Externo Generado",
-            comentarios=f"Enlace de consulta externa habilitado por 3 días (vigente hasta {exp_local.strftime('%Y-%m-%d %H:%M')})."
+            comentarios=(
+                f"Enlace de consulta externa habilitado por {etiqueta_vigencia} "
+                f"(vigente hasta {exp_local.strftime('%Y-%m-%d %H:%M')})."
+            )
         )
 
         actor_nombre = f"{usuario.nombre} {usuario.apellido}".strip()
         crear_notificaciones(
             tipo="enlace_externo",
-            mensaje=f"{actor_nombre} habilitó el enlace de consulta externa (3 días) del ticket #{ticket.cod_consulta_externa}.",
+            mensaje=(
+                f"{actor_nombre} habilitó el enlace de consulta externa ({etiqueta_vigencia}) "
+                f"del ticket #{ticket.cod_consulta_externa}."
+            ),
             actor=usuario,
             ticket=ticket,
             notificar_municipales=True,
@@ -664,10 +698,10 @@ def generar_enlace_externo_ticket(request, id_ticket):
         )
 
         return Response({
-            "mensaje": "Enlace de consulta externa habilitado por 3 días.",
+            "mensaje": f"Enlace de consulta externa habilitado por {etiqueta_vigencia}.",
             "id_ticket": ticket.id_ticket,
             "cod_consulta_externa": ticket.cod_consulta_externa,
-            "dias_vigencia": 3,
+            "vigencia": etiqueta_vigencia,
             "fecha_expiracion": exp_local.strftime('%Y-%m-%d %H:%M:%S'),
             "vigente": True,
             "endpoint_consulta": f"/api/tickets/consulta/{ticket.cod_consulta_externa}/"

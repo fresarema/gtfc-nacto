@@ -2,19 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import Navbar from '../../components/Navbar';
+import DetalleObservacionCard, {
+  type ObservacionDetalle,
+} from '../../components/DetalleObservacionCard/DetalleObservacionCard';
 import './ObservacionesPendientesPage.css';
 import fondo from '../../assets/whiteBG.png';
 
-interface Observacion {
-  id: number;
-  id_observacion: number;
-  fecha_registro: string;
-  hora_registro: string;
-  descripcion: string;
-  ubicacion_observacion: any;
-  estado: string;
-  fotografias: string[];
-}
+type Observacion = ObservacionDetalle;
 
 export default function ObservacionesPendientesPage() {
   const navigate = useNavigate();
@@ -22,14 +16,19 @@ export default function ObservacionesPendientesPage() {
   const [selectedObs, setSelectedObs] = useState<Observacion | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>('');
+  const [avisoExito, setAvisoExito] = useState<string>('');
 
   // Estados para controlar el modal de previsualización, carga y éxito
   const [showPreview, setShowPreview] = useState<boolean>(false);
   const [prioridadTicket] = useState<string>('Alta');
   const [diasPlazoTicket] = useState<string>('5');
-  
+
   const [submittingTicket, setSubmittingTicket] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<boolean>(false);
+
+  // Estados para rechazo de observación
+  const [rechazandoObs, setRechazandoObs] = useState<boolean>(false);
+  const [errorRechazo, setErrorRechazo] = useState<string>('');
 
   const userDataString = localStorage.getItem('user_data');
   const usuario = userDataString ? JSON.parse(userDataString) : null;
@@ -58,13 +57,26 @@ export default function ObservacionesPendientesPage() {
     }
   };
 
+  const formatearCoordenada = (valor: unknown): string => {
+    if (valor === null || valor === undefined || valor === '') return '';
+    const num = Number(valor);
+    return Number.isNaN(num) ? String(valor) : num.toFixed(4);
+  };
+
   const formatearUbicacion = (ubicacion: any) => {
     if (!ubicacion) return 'N/A';
     if (typeof ubicacion === 'string') return ubicacion;
     if (typeof ubicacion === 'object') {
       if (ubicacion.direccion) return ubicacion.direccion;
-      if (ubicacion.latitud && ubicacion.longitud) {
-        return `Lat: ${ubicacion.latitud}, Long: ${ubicacion.longitud}`;
+      if (
+        ubicacion.latitud !== undefined &&
+        ubicacion.latitud !== null &&
+        ubicacion.longitud !== undefined &&
+        ubicacion.longitud !== null
+      ) {
+        const lat = formatearCoordenada(ubicacion.latitud);
+        const lng = formatearCoordenada(ubicacion.longitud);
+        return `Lat: ${lat}, Long: ${lng}`;
       }
       return JSON.stringify(ubicacion);
     }
@@ -77,6 +89,32 @@ export default function ObservacionesPendientesPage() {
     }
   };
 
+  const handleRechazarObservacion = async (motivo: string) => {
+    if (!selectedObs) return;
+
+    try {
+      setRechazandoObs(true);
+      setErrorRechazo('');
+      setError('');
+
+      await api.post(`/observaciones/${selectedObs.id_observacion}/rechazar/`, {
+        motivo_rechazo: motivo,
+      });
+
+      const idRechazado = selectedObs.id_observacion;
+      setSelectedObs(null);
+      setAvisoExito(`Observación #${idRechazado} rechazada correctamente.`);
+      await fetchObservaciones();
+    } catch (err: any) {
+      console.error('Error al rechazar observación:', err);
+      setErrorRechazo(
+        err.response?.data?.error || 'No se pudo rechazar la observación.'
+      );
+    } finally {
+      setRechazandoObs(false);
+    }
+  };
+
   const handleConfirmSubmitTicket = async () => {
     if (!selectedObs) return;
 
@@ -84,6 +122,7 @@ export default function ObservacionesPendientesPage() {
       setShowPreview(false);
       setSubmittingTicket(true);
       setError('');
+      setAvisoExito('');
 
       await new Promise((r) => setTimeout(r, 50));
 
@@ -91,12 +130,12 @@ export default function ObservacionesPendientesPage() {
         id_observacion: selectedObs.id_observacion,
         prioridad: prioridadTicket,
         dias_plazo: Number(diasPlazoTicket),
-        descripcion_ticket: selectedObs.descripcion
+        descripcion_ticket: selectedObs.descripcion,
       };
 
       await Promise.all([
         api.post('/tickets/convertir/', payload),
-        new Promise((resolve) => setTimeout(resolve, 3000))
+        new Promise((resolve) => setTimeout(resolve, 3000)),
       ]);
 
       setSubmittingTicket(false);
@@ -107,7 +146,6 @@ export default function ObservacionesPendientesPage() {
         setSelectedObs(null);
         fetchObservaciones();
       }, 1500);
-
     } catch (err: any) {
       console.error('Error al convertir observación:', err);
       setSubmittingTicket(false);
@@ -118,9 +156,10 @@ export default function ObservacionesPendientesPage() {
   if (!esMunicipalOrAdmin) return null;
 
   return (
-    <div className="dashboard-app-layout"
-    style={{ backgroundImage: `url(${fondo})` }}>
-      
+    <div
+      className="dashboard-app-layout"
+      style={{ backgroundImage: `url(${fondo})` }}
+    >
       <Navbar />
 
       <main className="dashboard-main-content">
@@ -129,93 +168,27 @@ export default function ObservacionesPendientesPage() {
             <h1 className="main-title">Bandeja de Validación de Terreno</h1>
             <p className="main-subtitle">Gestión y conversión formal de registros enviados por los fiscalizadores</p>
           </div>
-          {selectedObs && (
-            <button onClick={() => { setSelectedObs(null); setShowPreview(false); }} className="btn-volver-obs">
-              ← Volver al Listado
-            </button>
-          )}
         </header>
 
+        {avisoExito && <div className="dashboard-success-banner">{avisoExito}</div>}
         {error && <div className="dashboard-error-banner">{error}</div>}
 
         {loading ? (
           <div className="dashboard-loading-state">Cargando observaciones pendientes...</div>
         ) : selectedObs ? (
-          /* VISTA DE DETALLE MODERNA */
-          <div className="obs-detail-container-card">
-            <div className="obs-detail-topbar">
-              <div>
-                <span className="obs-badge-id">Observación #{selectedObs.id_observacion}</span>
-                <h2 className="obs-detail-heading">Revisión de Registro de Terreno</h2>
-              </div>
-              <span className={`badge-estado ${selectedObs.estado?.toLowerCase().replace(/\s+/g, '_')}`}>
-                {selectedObs.estado}
-              </span>
-            </div>
-
-            <div className="obs-info-grid">
-              <div className="obs-info-box">
-                <span className="obs-info-label">Fecha y Hora de Registro</span>
-                <span className="obs-info-value">{selectedObs.fecha_registro} / {selectedObs.hora_registro}</span>
-              </div>
-              <div className="obs-info-box">
-                <span className="obs-info-label">Coordenadas / Ubicación GPS</span>
-                <span className="obs-info-value font-mono">{formatearUbicacion(selectedObs.ubicacion_observacion)}</span>
-              </div>
-            </div>
-
-            <div className="obs-info-grid" style={{ marginTop: '1rem' }}>
-              <div className="obs-info-box">
-                <span className="obs-info-label">Prioridad Asignada</span>
-                <span className="obs-info-value ">{prioridadTicket}</span>
-              </div>
-              <div className="obs-info-box">
-                <span className="obs-info-label">Plazo Estimado</span>
-                <span className="obs-info-value">{diasPlazoTicket} días hábiles</span>
-              </div>
-            </div>
-
-            <div className="obs-description-section">
-              <span className="obs-info-label">Descripción Detallada de la Observación</span>
-              <div className="obs-desc-text-box">
-                {selectedObs.descripcion}
-              </div>
-            </div>
-
-            <div className="obs-description-section">
-              <span className="obs-info-label">Evidencia Fotográfica Adjunta</span>
-              {selectedObs.fotografias && selectedObs.fotografias.length > 0 ? (
-                <div className="obs-photo-preview-wrapper">
-                  <div className="obs-img-frame">
-                    <img 
-                      src={`http://localhost:8000${selectedObs.fotografias[0]}`} 
-                      alt="Evidencia" 
-                      onError={(e: any) => { e.target.style.display = 'none'; }}
-                    />
-                  </div>
-                  <a 
-                    href={`http://localhost:8000${selectedObs.fotografias[0]}`} 
-                    target="_blank" 
-                    rel="noopener noreferrer" 
-                    className="obs-external-link"
-                  >
-                    Abrir imagen en alta resolución (pestaña nueva)
-                  </a>
-                </div>
-              ) : (
-                <p className="text-muted">No se adjuntó fotografía en este registro.</p>
-              )}
-            </div>
-
-            <div className="obs-footer-actions">
-              <button onClick={() => setSelectedObs(null)} className="btn-cancelar-obs">
-                Cancelar
-              </button>
-              <button onClick={handleOpenPreview} className="btn-submit-obs">
-                Revisar y Enviar a Ticket
-              </button>
-            </div>
-          </div>
+          <DetalleObservacionCard
+            observacion={selectedObs}
+            prioridad={prioridadTicket}
+            diasPlazo={diasPlazoTicket}
+            rechazando={rechazandoObs}
+            errorRechazo={errorRechazo}
+            onCancelar={() => {
+              setErrorRechazo('');
+              setSelectedObs(null);
+            }}
+            onRevisarTicket={handleOpenPreview}
+            onRechazarObservacion={handleRechazarObservacion}
+          />
         ) : (
           /* TABLA MODAL ESTILIZADA */
           <div className="table-card-container">
@@ -244,7 +217,11 @@ export default function ObservacionesPendientesPage() {
                       <td className="obs-desc-cell">{obs.descripcion}</td>
                       <td style={{ textAlign: 'right' }}>
                         <button
-                          onClick={() => setSelectedObs(obs)}
+                          onClick={() => {
+                            setErrorRechazo('');
+                            setAvisoExito('');
+                            setSelectedObs(obs);
+                          }}
                           className="btn-table-action"
                         >
                           Ver Detalle →
@@ -301,10 +278,10 @@ export default function ObservacionesPendientesPage() {
                 <div className="obs-preview-item">
                   <strong>Fotografía de Evidencia:</strong>
                   <div className="obs-preview-img-container">
-                    <img 
-                      src={`http://localhost:8000${selectedObs.fotografias[0]}`} 
-                      alt="Evidencia" 
-                      className="obs-preview-img" 
+                    <img
+                      src={`http://localhost:8000${selectedObs.fotografias[0]}`}
+                      alt="Evidencia"
+                      className="obs-preview-img"
                     />
                   </div>
                 </div>
@@ -312,16 +289,16 @@ export default function ObservacionesPendientesPage() {
             </div>
 
             <div className="obs-modal-actions">
-              <button 
-                type="button" 
+              <button
+                type="button"
                 onClick={() => setShowPreview(false)}
                 disabled={submittingTicket}
                 className="btn-modal-back"
               >
                 Volver
               </button>
-              <button 
-                type="button" 
+              <button
+                type="button"
                 onClick={handleConfirmSubmitTicket}
                 disabled={submittingTicket}
                 className="btn-modal-confirm"

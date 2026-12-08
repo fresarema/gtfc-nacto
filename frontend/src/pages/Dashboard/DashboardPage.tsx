@@ -506,7 +506,12 @@ export default function DashboardPage() {
                     <tbody>
                       {observacionesOrdenadas.length > 0 ? (
                         observacionesOrdenadas.map((obs: any) => (
-                          <tr key={obs.id_observacion || obs.id}>
+                          <tr
+                            key={obs.id_observacion || obs.id}
+                            onClick={() => navigate('/observaciones/pendientes')}
+                            style={{ cursor: 'pointer' }}
+                            title="Hacer clic para ir a observaciones pendientes"
+                          >
                             <td className="font-mono">#{obs.id_observacion || obs.id}</td>
                             <td>{obs.fecha_registro || 'N/D'}</td>
                             <td>

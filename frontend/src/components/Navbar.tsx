@@ -23,6 +23,7 @@ function obtenerCategoriaPorRuta(pathname: string): CategoriaId | null {
   if (
     pathname === '/empresas' ||
     pathname.includes('/empresas/nueva') ||
+    pathname.includes('/empresas/usuarios') ||
     pathname.includes('/contratos/nuevo')
   ) {
     return 'registros';
@@ -138,21 +139,21 @@ export default function Navbar() {
             )}
           </div>
 
-          {/* CATEGORÍA: OBSERVACIONES */}
-          <div className="sidebar-category">
-            <button
-              type="button"
-              className={`sidebar-category-btn ${categoriaAbierta === 'observaciones' ? 'is-open' : ''}`}
-              onClick={() => toggleCategoria('observaciones')}
-              aria-expanded={categoriaAbierta === 'observaciones'}
-            >
-              <span>Observaciones</span>
-              <span className="sidebar-category-chevron" aria-hidden="true">▾</span>
-            </button>
+          {/* CATEGORÍA: OBSERVACIONES (Solo Admin o Usuario Municipal) */}
+          {esMunicipalOrAdmin && (
+            <div className="sidebar-category">
+              <button
+                type="button"
+                className={`sidebar-category-btn ${categoriaAbierta === 'observaciones' ? 'is-open' : ''}`}
+                onClick={() => toggleCategoria('observaciones')}
+                aria-expanded={categoriaAbierta === 'observaciones'}
+              >
+                <span>Observaciones</span>
+                <span className="sidebar-category-chevron" aria-hidden="true">▾</span>
+              </button>
 
-            {categoriaAbierta === 'observaciones' && (
-              <div className="sidebar-category-items">
-                {esMunicipalOrAdmin ? (
+              {categoriaAbierta === 'observaciones' && (
+                <div className="sidebar-category-items">
                   <Link
                     to="/observaciones/pendientes"
                     onClick={() => handleSeleccionarEnlace('observaciones')}
@@ -161,14 +162,10 @@ export default function Navbar() {
                     <span className="sidebar-link-dot" aria-hidden="true" />
                     <span>Observaciones Terreno</span>
                   </Link>
-                ) : (
-                  <span className="sidebar-link sidebar-link--disabled">
-                    Sin acceso a módulo
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* CATEGORÍA: GESTIÓN USUARIOS (Exclusivo Administradores) */}
           {esAdmin && (
@@ -229,6 +226,15 @@ export default function Navbar() {
                   >
                     <span className="sidebar-link-dot" aria-hidden="true" />
                     <span>Lista Empresas</span>
+                  </Link>
+
+                  <Link
+                    to="/empresas/usuarios"
+                    onClick={() => handleSeleccionarEnlace('registros')}
+                    className={`sidebar-link ${location.pathname === '/empresas/usuarios' ? 'active' : ''}`}
+                  >
+                    <span className="sidebar-link-dot" aria-hidden="true" />
+                    <span>Usuarios por Empresa</span>
                   </Link>
 
                   <Link
